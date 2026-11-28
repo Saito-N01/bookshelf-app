@@ -249,6 +249,34 @@ class ReadingPlanReminderBatchTest extends TestCase
         $this->assertSame(ReadingPlanStatus::Completed, $completed->fresh()->status);
     }
 
+    public function test_rerunning_command_does_not_change_expiration_result(): void
+    {
+        Notification::fake();
+        $overdue = $this->createPlan('2026-11-16');
+        $today = $this->createPlan('2026-11-17');
+        $completed = $this->createPlan('2026-11-10', [
+            'status' => ReadingPlanStatus::Completed,
+            'completed_at' => '2026-11-12 09:00:00',
+        ]);
+
+        $this->artisan('reading-plans:notify')->expectsOutput('期限切れに更新: 1件');
+
+        $statuses = fn (): array => collect([$overdue, $today, $completed])
+            ->map(fn (ReadingPlan $plan): ReadingPlanStatus => $plan->fresh()->status)
+            ->all();
+        $afterFirstRun = $statuses();
+        $updatedAt = $overdue->fresh()->updated_at;
+
+        // 同じ日に再実行しても、新しく期限切れになる計画はなく、状態も変わらない
+        Carbon::setTestNow('2026-11-17 20:30:00');
+        $this->artisan('reading-plans:notify')->expectsOutput('期限切れに更新: 0件');
+
+        $this->assertSame([ReadingPlanStatus::Expired, ReadingPlanStatus::InProgress, ReadingPlanStatus::Completed], $afterFirstRun);
+        $this->assertSame($afterFirstRun, $statuses());
+        // 期限切れの計画は、再実行で更新されていない
+        $this->assertEquals($updatedAt, $overdue->fresh()->updated_at);
+    }
+
     public function test_plan_overdue_by_three_days_is_expired_and_notified_in_one_run(): void
     {
         // シーダー3番のシナリオ: 期日を3日過ぎた「進行中」の計画は、1回の実行で
