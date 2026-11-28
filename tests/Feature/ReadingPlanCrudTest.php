@@ -122,15 +122,15 @@ class ReadingPlanCrudTest extends TestCase
 
     // ---------- 作成画面 ----------
 
-    public function test_create_shows_only_books_registered_by_user(): void
+    public function test_create_shows_all_books_including_other_users_books(): void
     {
-        Book::factory()->create(['title' => '他人の書籍']);
+        $othersBook = Book::factory()->create(['title' => '他人の書籍', 'author' => '他人の著者']);
 
         $this->actingAs($this->user)->get('/reading-plans/create')
             ->assertOk()
             ->assertSee('自分の書籍（自分の著者）')
-            ->assertDontSee('他人の書籍')
-            ->assertViewHas('books', fn (Collection $books) => $books->pluck('id')->all() === [$this->book->id]);
+            ->assertSee('他人の書籍（他人の著者）')
+            ->assertViewHas('books', fn (Collection $books) => $books->pluck('id')->all() === [$this->book->id, $othersBook->id]);
     }
 
     // ---------- 登録 ----------
@@ -185,17 +185,32 @@ class ReadingPlanCrudTest extends TestCase
         $this->assertDatabaseCount('reading_plans', 0);
     }
 
-    public function test_store_fails_when_book_does_not_exist_or_is_not_registered_by_user(): void
+    public function test_store_fails_when_book_does_not_exist(): void
     {
-        $othersBook = Book::factory()->create();
-
-        foreach ([9999, 'abc', $othersBook->id] as $bookId) {
+        foreach ([9999, 'abc'] as $bookId) {
             $this->actingAs($this->user)
                 ->post('/reading-plans', ['book_id' => $bookId, 'target_date' => '2026-11-30'])
                 ->assertSessionHasErrors(['book_id' => '選択された書籍が存在しません。']);
         }
 
         $this->assertDatabaseCount('reading_plans', 0);
+    }
+
+    public function test_store_succeeds_with_book_registered_by_another_user(): void
+    {
+        $othersBook = Book::factory()->create();
+
+        $this->actingAs($this->user)
+            ->post('/reading-plans', ['book_id' => $othersBook->id, 'target_date' => '2026-11-30'])
+            ->assertRedirect('/reading-plans')
+            ->assertSessionHasNoErrors();
+
+        // 計画者はログインユーザー（書籍の登録者ではない）
+        $this->assertDatabaseHas('reading_plans', [
+            'user_id' => $this->user->id,
+            'book_id' => $othersBook->id,
+            'status' => 'in_progress',
+        ]);
     }
 
     public function test_store_fails_when_in_progress_plan_exists_for_same_book(): void

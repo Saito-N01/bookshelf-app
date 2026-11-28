@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ReadingPlanStatus;
 use App\Http\Requests\StoreReadingPlanRequest;
 use App\Http\Requests\UpdateReadingPlanRequest;
+use App\Models\Book;
 use App\Models\ReadingPlan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -41,14 +42,13 @@ class ReadingPlanController extends Controller
     }
 
     /**
-     * 読書計画作成画面。書籍のプルダウンには、自分が登録した書籍だけを表示する。
+     * 読書計画作成画面。書籍のプルダウンには、登録されているすべての書籍を表示する（登録者は問わない）。
      *
-     * @param  Request  $request  ログインユーザーを取得するためのリクエスト
      * @return View 読書計画作成画面
      */
-    public function create(Request $request): View
+    public function create(): View
     {
-        $books = $request->user()->books()->orderBy('id')->get();
+        $books = Book::orderBy('id')->get();
 
         return view('reading-plans.create', compact('books'));
     }

@@ -4,7 +4,6 @@ namespace App\Http\Requests;
 
 use App\Rules\NoOtherInProgressReadingPlan;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreReadingPlanRequest extends FormRequest
 {
@@ -35,8 +34,8 @@ class StoreReadingPlanRequest extends FormRequest
                 'bail',
                 'required',
                 'integer',
-                // 選べるのは、自分が登録した書籍だけ（作成画面のプルダウンと同じ範囲）
-                Rule::exists('books', 'id')->where('user_id', $userId),
+                // 登録されている書籍なら、誰が登録した書籍でも選べる（作成画面のプルダウンと同じ範囲）
+                'exists:books,id',
                 new NoOtherInProgressReadingPlan($userId),
             ],
             'target_date' => ['required', 'date', 'after_or_equal:today'],
